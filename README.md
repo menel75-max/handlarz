@@ -27,7 +27,7 @@ Docker, Render, Railway, Fly.io, Cloud Run i własny VPS opisuje **[DEPLOY.md](D
 | Zmienna | Opis |
 |---|---|
 | `AI_PROVIDER` | `gemini`, `openai` lub `demo` |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | klucz i model Gemini (domyślnie `gemini-2.5-flash`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | klucz i model Gemini (domyślnie `gemini-3.5-flash-lite`) |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | klucz i model OpenAI (domyślnie `gpt-4o-mini`) |
 | `SERPAPI_KEY` | ceny z sieci. Bez klucza ceny szacuje model AI, a interfejs oznacza je jako „Szacunek AI” |
 | `MAX_IMAGES`, `MAX_IMAGE_MB` | limity zdjęć |

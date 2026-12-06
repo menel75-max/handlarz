@@ -88,3 +88,44 @@ def test_parse_result_normalizes_tags_and_requires_name():
 
 def test_healthz(client):
     assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_gemini_falls_back_when_model_retired():
+    import asyncio
+    import httpx
+    from app.ai import GeminiProvider, ImageInput
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if "gemini-old" in request.url.path:
+            return httpx.Response(404, json={"error": {"code": 404, "message": "This model is no longer available"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text":
+            '{"identification": {"name": "Funko Pop Judy Jetson"}, "listing": {"title": "T", "description": "D", "tags": ["funko"]}}'}]}}]})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await GeminiProvider("k", "gemini-old", c).analyze([ImageInput(b"x", "image/jpeg")], "p")
+
+    res = asyncio.run(run())
+    assert res.identification.name == "Funko Pop Judy Jetson"
+    assert len(calls) == 2 and "gemini-3.5-flash-lite" in calls[1]
+
+
+def test_gemini_error_message_is_short():
+    import asyncio
+    import httpx
+    import pytest
+    from app.ai import AIError, GeminiProvider, ImageInput
+
+    def handler(request):
+        return httpx.Response(400, json={"error": {"code": 400, "message": "x" * 500}})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            await GeminiProvider("k", "m", c).analyze([ImageInput(b"x", "image/jpeg")], "p")
+
+    with pytest.raises(AIError) as e:
+        asyncio.run(run())
+    assert len(str(e.value)) < 200

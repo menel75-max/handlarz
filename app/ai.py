@@ -40,6 +40,27 @@ class AIError(RuntimeError):
     pass
 
 
+# Modele zapasowe, gdy skonfigurowany model zostanie wycofany przez Google (HTTP 404).
+GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash-lite"]
+
+
+def _api_error(service: str, resp: httpx.Response) -> AIError:
+    """Krótki, czytelny komunikat zamiast surowej odpowiedzi JSON."""
+    message = ""
+    try:
+        err = resp.json().get("error")
+        message = err.get("message", "") if isinstance(err, dict) else str(err or "")
+    except ValueError:
+        message = resp.text
+    message = " ".join(message.split())
+    if len(message) > 160:
+        message = message[:157] + "…"
+    hints = {401: "nieprawidłowy klucz API", 403: "brak dostępu – sprawdź klucz API",
+             429: "przekroczony limit zapytań, spróbuj za chwilę"}
+    hint = hints.get(resp.status_code)
+    return AIError(f"{service} ({resp.status_code}): {hint or message or 'błąd usługi'}")
+
+
 JSON_SHAPE = """{
   "identification": {
     "name": "pełna, dokładna nazwa produktu (marka + linia + model + wariant)",
@@ -150,18 +171,20 @@ class GeminiProvider:
             for img in images
         ]
         parts.append({"text": prompt})
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        resp = await self.client.post(
-            url,
-            headers={"x-goog-api-key": self.api_key},
-            json={
-                "contents": [{"role": "user", "parts": parts}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4},
-            },
-            timeout=60,
-        )
+        body = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4},
+        }
+        models = [self.model] + [m for m in GEMINI_FALLBACK_MODELS if m != self.model]
+        for i, model in enumerate(models):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            resp = await self.client.post(url, headers={"x-goog-api-key": self.api_key}, json=body, timeout=60)
+            # 404 = model wycofany/niedostępny → próbujemy następnego
+            if resp.status_code == 404 and i < len(models) - 1:
+                continue
+            break
         if resp.status_code >= 400:
-            raise AIError(f"Gemini API {resp.status_code}: {resp.text[:300]}")
+            raise _api_error("Gemini", resp)
         data = resp.json()
         try:
             text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
@@ -195,7 +218,7 @@ class OpenAIProvider:
             timeout=60,
         )
         if resp.status_code >= 400:
-            raise AIError(f"OpenAI API {resp.status_code}: {resp.text[:300]}")
+            raise _api_error("OpenAI", resp)
         text = resp.json()["choices"][0]["message"]["content"]
         return parse_result(_extract_json(text))
 
