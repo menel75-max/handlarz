@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Handlarz – ogłoszenie ze zdjęcia</title>
+  <meta name="description" content="Zrób zdjęcie – Handlarz rozpozna przedmiot, sprawdzi ceny i napisze ogłoszenie na Vinted, OLX, eBay i Etsy.">
+  <meta name="theme-color" content="#14532d">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/icons/icon.svg" alt="" width="32" height="32">
+      <span>Handlarz</span>
+    </div>
+    <div class="topbar-actions">
+      <span id="providerBadge" class="badge" hidden></span>
+      <button id="historyBtn" class="icon-btn" aria-label="Historia" title="Historia">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3Zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== EKRAN 1: zdjęcia + ustawienia ===== -->
+    <section id="captureView" class="view">
+      <div class="hero" id="hero">
+        <h1>Zrób zdjęcie.<br>Ogłoszenie gotowe w kilka sekund.</h1>
+        <p>Rozpoznam przedmiot, sprawdzę ceny i napiszę opis z tagami.</p>
+      </div>
+
+      <div class="photos" id="photos" aria-live="polite"></div>
+
+      <div class="capture-buttons">
+        <label class="btn btn-primary btn-xl" id="cameraLabel">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>
+          <span id="cameraText">Zrób zdjęcie</span>
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="btn btn-ghost">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5Z"/></svg>
+          Z galerii
+          <input id="galleryInput" type="file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+
+      <div class="card settings">
+        <div class="field">
+          <span class="field-label">Gdzie wystawiasz?</span>
+          <div class="segmented" id="platformSeg" role="radiogroup" aria-label="Platforma">
+            <button role="radio" data-value="vinted" aria-checked="true">Vinted</button>
+            <button role="radio" data-value="olx" aria-checked="false">OLX</button>
+            <button role="radio" data-value="ebay" aria-checked="false">eBay</button>
+            <button role="radio" data-value="etsy" aria-checked="false">Etsy</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">Stan przedmiotu</span>
+          <div class="chips" id="conditionChips" role="radiogroup" aria-label="Stan"></div>
+        </div>
+        <div class="field row">
+          <label class="field-label" for="marketSelect">Rynek i waluta</label>
+          <select id="marketSelect">
+            <option value="PL">Polska · PLN</option>
+            <option value="DE">Niemcy · EUR</option>
+            <option value="UK">Wielka Brytania · GBP</option>
+            <option value="US">USA · USD</option>
+          </select>
+        </div>
+        <details class="field notes">
+          <summary>Dodatkowe informacje <small>(rozmiar, wady, co w zestawie)</small></summary>
+          <textarea id="notes" rows="3" maxlength="500" placeholder="np. rozmiar M, mała plamka na rękawie, w komplecie pudełko"></textarea>
+        </details>
+      </div>
+
+      <button id="analyzeBtn" class="btn btn-accent btn-xl btn-block" disabled>
+        Przygotuj ogłoszenie
+      </button>
+      <p class="hint" id="analyzeHint">Dodaj 1–4 zdjęcia: całość, metka, detale, ewentualne wady.</p>
+    </section>
+
+    <!-- ===== EKRAN 2: przetwarzanie ===== -->
+    <section id="loadingView" class="view" hidden>
+      <div class="loading">
+        <div class="loading-photo" id="loadingPhoto"><div class="scanline"></div></div>
+        <ol class="steps" id="steps">
+          <li data-step="0">Rozpoznaję przedmiot</li>
+          <li data-step="1">Sprawdzam ceny w sieci</li>
+          <li data-step="2">Piszę opis i tagi</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== EKRAN 3: wynik ===== -->
+    <section id="resultView" class="view" hidden>
+      <div class="card product">
+        <div class="product-head">
+          <img id="resThumb" alt="" class="product-thumb">
+          <div>
+            <div class="eyebrow" id="resCategory"></div>
+            <h2 id="resName"></h2>
+            <div class="confidence" id="resConfidence"></div>
+          </div>
+        </div>
+        <div class="attrs" id="resAttrs"></div>
+      </div>
+
+      <div class="card price">
+        <div class="price-top">
+          <div>
+            <div class="eyebrow">Rekomendowana cena</div>
+            <div class="price-big"><span id="resPrice">—</span></div>
+            <div class="price-quick" id="resQuick"></div>
+          </div>
+          <button class="copy-btn" data-copy="price" aria-label="Kopiuj cenę">Kopiuj</button>
+        </div>
+        <div class="ranges">
+          <div class="range" id="rangeUsed"></div>
+          <div class="range" id="rangeNew"></div>
+        </div>
+        <p class="rationale" id="resRationale"></p>
+        <details class="sources" id="resSourcesWrap">
+          <summary id="resSourcesSummary">Źródła cen</summary>
+          <ul id="resSources"></ul>
+        </details>
+      </div>
+
+      <div class="card copyfield">
+        <div class="copyfield-head">
+          <label for="resTitle">Tytuł <small id="titleCount"></small></label>
+          <button class="copy-btn" data-copy="title">Kopiuj</button>
+        </div>
+        <input id="resTitle" type="text">
+      </div>
+
+      <div class="card copyfield">
+        <div class="copyfield-head">
+          <label for="resDesc">Opis</label>
+          <button class="copy-btn" data-copy="description">Kopiuj</button>
+        </div>
+        <textarea id="resDesc" rows="7"></textarea>
+      </div>
+
+      <div class="card copyfield">
+        <div class="copyfield-head">
+          <span class="label">Tagi</span>
+          <button class="copy-btn" data-copy="tags">Kopiuj wszystkie</button>
+        </div>
+        <div class="tags" id="resTags"></div>
+        <p class="hint small">Stuknij tag, aby skopiować pojedynczo.</p>
+      </div>
+
+      <div class="result-actions">
+        <button class="btn btn-accent btn-block" data-copy="all">Kopiuj całe ogłoszenie</button>
+        <button class="btn btn-ghost btn-block" id="shareBtn" hidden>Udostępnij…</button>
+        <button class="btn btn-primary btn-block" id="newBtn">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
+          Następny przedmiot
+        </button>
+      </div>
+      <p class="hint small" id="resMeta"></p>
+    </section>
+
+    <!-- ===== Historia ===== -->
+    <section id="historyView" class="view" hidden>
+      <div class="history-head">
+        <h2>Ostatnie ogłoszenia</h2>
+        <button class="btn btn-ghost btn-sm" id="historyClose">Zamknij</button>
+      </div>
+      <ul class="history" id="historyList"></ul>
+      <p class="hint" id="historyEmpty">Tu pojawią się przygotowane ogłoszenia (zapisywane tylko na tym urządzeniu).</p>
+      <button class="btn btn-ghost btn-sm" id="historyClear" hidden>Wyczyść historię</button>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
