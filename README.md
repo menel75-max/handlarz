@@ -18,6 +18,10 @@ Otwórz `http://localhost:8000`. Bez kluczy API aplikacja działa w **trybie dem
 
 > **Telefon:** aparat i instalacja PWA wymagają **HTTPS**. Najprościej przez tunel, np. `cloudflared tunnel --url http://localhost:8000` albo `ngrok http 8000`. Potem otwierasz link na telefonie i wybierasz „Dodaj do ekranu głównego”.
 
+## Wdrożenie
+
+Docker, Render, Railway, Fly.io, Cloud Run i własny VPS opisuje **[DEPLOY.md](DEPLOY.md)**.
+
 ## Konfiguracja (`.env`)
 
 | Zmienna | Opis |
@@ -61,7 +65,7 @@ static/        PWA: index.html, app.js, styles.css, sw.js, manifest, ikony
 tests/         pytest (logika cen, API w trybie demo, mock SerpApi)
 ```
 
-Testy uruchamiasz poleceniem `python -m pytest -q`.
+Testy: `pip install -r requirements-dev.txt && python -m pytest -q`.
 
 ## Pomysły na dalszy rozwój (droga do SaaS)
 

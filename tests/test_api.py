@@ -84,3 +84,7 @@ def test_parse_result_normalizes_tags_and_requires_name():
     assert res.listing.tags == ["buty", "nike air", "a", "b", "c", "d"]
     with pytest.raises(AIError):
         parse_result({"identification": {}})
+
+
+def test_healthz(client):
+    assert client.get("/healthz").json() == {"status": "ok"}

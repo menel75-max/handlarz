@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+tests
+*.md
+*.zip
+*.bundle
+Dockerfile
+.dockerignore
+docker-compose.yml
+render.yaml
+fly.toml

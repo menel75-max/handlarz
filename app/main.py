@@ -46,6 +46,11 @@ def normalize_image(raw: bytes) -> ImageInput:
     return ImageInput(data=buf.getvalue(), mime="image/jpeg")
 
 
+@app.get("/healthz", include_in_schema=False)
+async def healthz():
+    return {"status": "ok"}
+
+
 @app.get("/api/config")
 async def config():
     s = get_settings()
