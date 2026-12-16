@@ -191,3 +191,46 @@ input:focus, textarea:focus, select:focus, .btn:focus-visible, .segmented button
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.error { background: #b91c1c; color: #fff; }
+
+/* --- wsparcie twórcy (buycoffee.to) --- */
+.support {
+  display: grid; grid-template-columns: 64px 1fr; gap: 12px 14px; align-items: center;
+  margin-top: 8px; padding: 16px; border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.support-logo { width: 64px; height: 64px; border-radius: 50%; display: block; }
+.support-copy { display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.4; }
+.support-copy strong { font-size: 15px; }
+.support-copy span { color: var(--muted); }
+.coffee-btn {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 16px; border-radius: 14px; text-decoration: none; font-weight: 700;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  transition: transform .08s ease, border-color .15s, background .15s;
+}
+.coffee-btn img { width: 32px; height: 32px; margin: -4px 0; transition: transform .25s ease; }
+.coffee-btn:hover { border-color: var(--accent); }
+.coffee-btn:hover img { transform: rotate(-10deg) scale(1.08); }
+.coffee-btn:active { transform: scale(.98); }
+.coffee-btn:focus-visible, .made-by a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.support.thanks .coffee-btn { color: var(--muted); font-weight: 600; }
+
+.made-by {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 8px;
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.made-by > img { width: 40px; height: 40px; border-radius: 50%; }
+.made-by strong { color: var(--ink); font-weight: 650; }
+.made-by a {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--ink); text-decoration: none; font-weight: 650;
+  padding: 4px 10px 4px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+}
+.made-by a:hover { border-color: var(--accent); }
+.made-by a img { width: 18px; height: 18px; }
+
+@media (min-width: 480px) {
+  .support { grid-template-columns: 64px 1fr auto; }
+  .coffee-btn { grid-column: auto; }
+}

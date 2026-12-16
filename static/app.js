@@ -409,6 +409,26 @@
     $("#historyClear").onclick = () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); };
   }
 
+  // ---------- wsparcie twórcy ----------
+  // Po kliknięciu "Postaw kawę" przez 30 dni karta jest spokojniejsza (podziękowanie zamiast prośby).
+  const SUPPORT_KEY = "handlarz.supported.at";
+  function refreshSupport() {
+    const at = Number(localStorage.getItem(SUPPORT_KEY) || 0);
+    const recent = Date.now() - at < 30 * 24 * 3600 * 1000;
+    const card = $("#supportCard");
+    card.classList.toggle("thanks", recent);
+    card.querySelector("strong").textContent = recent ? "Dzięki za kawę! ☕" : "Handlarz zaoszczędził Ci czas?";
+    card.querySelector(".support-copy span").textContent = recent
+      ? "Twoje wsparcie pomaga rozwijać aplikację."
+      : "Aplikację tworzy Menel Records. Jeśli Ci się przydała, możesz postawić kawę – bez rejestracji.";
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-support]")) {
+      localStorage.setItem(SUPPORT_KEY, String(Date.now()));
+      setTimeout(refreshSupport, 500);
+    }
+  });
+
   async function loadConfig() {
     try {
       const cfg = await (await fetch("/api/config")).json();
@@ -422,6 +442,7 @@
 
   initSettings();
   bind();
+  refreshSupport();
   renderPhotos();
   loadConfig();
 

@@ -1,7 +1,8 @@
 /* Service worker: cache powłoki aplikacji, API zawsze z sieci. */
-const CACHE = "handlarz-v1";
+const CACHE = "handlarz-v2";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest",
-  "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+  "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png",
+  "/support/menel-records.webp", "/support/coffee.webp"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
