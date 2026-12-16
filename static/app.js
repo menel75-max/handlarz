@@ -12,7 +12,27 @@
   const TITLE_LIMITS = { vinted: 60, olx: 70, ebay: 80, etsy: 140 };
 
   const $ = (sel) => document.querySelector(sel);
+  const DEVICE_KEY = "handlarz.device";
+  const CODE_KEY = "handlarz.code";
+  const deviceId = (() => {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  })();
+  const accessHeaders = (code = localStorage.getItem(CODE_KEY) || "") => {
+    const h = { "X-Device-Id": deviceId };
+    if (code) h["X-Access-Code"] = code;
+    return h;
+  };
+  const errorMessage = (data, status) =>
+    typeof data.detail === "string" ? data.detail : data.detail?.message || `Błąd serwera (${status})`;
+
   const state = {
+    quota: null,
+    cfg: { free_daily_limit: 5, supporter_daily_limit: 20, supporter_code_days: 30 },
     photos: [],          // {blob, url}
     maxImages: 4,
     prefs: { platform: "vinted", condition: "very_good", market: "PL" },
@@ -128,7 +148,7 @@
     });
     const n = state.photos.length;
     $("#hero").hidden = n > 0;
-    $("#analyzeBtn").disabled = n === 0;
+    updateAnalyzeBtn();
     $("#cameraText").textContent = n === 0 ? "Zrób zdjęcie" : n < state.maxImages ? "Dodaj ujęcie" : "Limit zdjęć";
     $("#cameraLabel").classList.toggle("btn-primary", n === 0);
     $("#cameraLabel").classList.toggle("btn-ghost", n > 0);
@@ -204,10 +224,22 @@
     show("loadingView");
     const finish = runSteps();
     try {
-      const resp = await fetch("/api/analyze", { method: "POST", body: fd });
+      const resp = await fetch("/api/analyze", { method: "POST", body: fd, headers: accessHeaders() });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Błąd serwera (${resp.status})`);
+      if (resp.status === 429 && data.detail?.quota) {
+        stepTimers.forEach(clearTimeout);
+        setQuota(data.detail.quota);
+        show("captureView");
+        $("#limitCard").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (resp.status === 400 && ["invalid_code", "expired_code"].includes(data.detail?.code)) {
+        localStorage.removeItem(CODE_KEY);
+        loadQuota();
+      }
+      if (!resp.ok) throw new Error(errorMessage(data, resp.status));
       finish();
+      if (data.quota) setQuota(data.quota);
       state.thumb = await makeThumb(state.photos[0].blob);
       state.result = data;
       saveHistory(data, state.thumb);
@@ -414,13 +446,110 @@
   const SUPPORT_KEY = "handlarz.supported.at";
   function refreshSupport() {
     const at = Number(localStorage.getItem(SUPPORT_KEY) || 0);
-    const recent = Date.now() - at < 30 * 24 * 3600 * 1000;
+    const plan = state.quota?.plan || "free";
+    const thanks = plan === "supporter" || Date.now() - at < 30 * 24 * 3600 * 1000;
     const card = $("#supportCard");
-    card.classList.toggle("thanks", recent);
-    card.querySelector("strong").textContent = recent ? "Dzięki za kawę! ☕" : "Handlarz zaoszczędził Ci czas?";
-    card.querySelector(".support-copy span").textContent = recent
-      ? "Twoje wsparcie pomaga rozwijać aplikację."
-      : "Aplikację tworzy Menel Records. Jeśli Ci się przydała, możesz postawić kawę – bez rejestracji.";
+    card.hidden = plan === "creator";
+    card.classList.toggle("thanks", thanks);
+    card.querySelector("strong").textContent = thanks ? "Dzięki za wsparcie! ☕" : "Handlarz zaoszczędził Ci czas?";
+    card.querySelector(".support-copy span").textContent = thanks
+      ? "Twoja kawa pomaga rozwijać aplikację."
+      : `Aplikację tworzy Menel Records. Postaw kawę, a w podziękowaniu dostaniesz kod na ${state.cfg.supporter_daily_limit} ogłoszeń dziennie.`;
+  }
+
+  // ---------- limity ----------
+  function updateAnalyzeBtn() {
+    const exhausted = state.quota && state.quota.remaining === 0;
+    $("#analyzeBtn").disabled = state.photos.length === 0 || exhausted;
+  }
+
+  const fmtDay = (iso) => new Date(iso.length === 10 ? iso + "T12:00:00" : iso)
+    .toLocaleDateString("pl-PL", { day: "numeric", month: "long" });
+
+  function setQuota(q) {
+    state.quota = q;
+    const line = $("#quotaLine"), text = $("#quotaText");
+    line.hidden = false;
+    text.innerHTML = "";
+    const pill = document.createElement("span");
+    pill.className = "pill";
+    if (q.plan === "creator") {
+      pill.textContent = "Tryb twórcy · bez limitu";
+    } else {
+      pill.textContent = `Pozostało dziś: ${q.remaining} z ${q.limit}`;
+      pill.classList.toggle("low", q.remaining <= 1);
+    }
+    text.appendChild(pill);
+    if (q.plan === "supporter" && q.expires) text.append(` · kod ważny do ${fmtDay(q.expires)}`);
+    $("#quotaCodeBtn").textContent = q.plan === "free" ? "Mam kod" : "Zmień kod";
+
+    // karta wyczerpanego limitu
+    const card = $("#limitCard");
+    const exhausted = q.remaining === 0;
+    card.hidden = !exhausted;
+    if (exhausted) {
+      const supporter = q.plan === "supporter";
+      $("#limitTitle").textContent = supporter
+        ? `Wykorzystano dzisiejsze ${q.limit} ogłoszeń z kodem`
+        : `Wykorzystano dzisiejsze ${q.limit} darmowych ogłoszeń`;
+      $("#limitText").textContent = supporter
+        ? "Dzięki, że wspierasz Handlarza! Limit odnowi się o północy."
+        : `Potrzebujesz więcej? Postaw kawę na Buy Coffee i wesprzyj twórcę aplikacji. W podziękowaniu dostaniesz kod na ${state.cfg.supporter_daily_limit} ogłoszeń dziennie przez ${state.cfg.supporter_code_days} dni.`;
+      $("#limitSteps").hidden = supporter;
+      card.querySelector("[data-open-code]").hidden = supporter;
+      $("#limitReset").textContent = "Darmowy limit odnowi się o północy.";
+      $("#limitReset").hidden = supporter;
+    }
+    $("#analyzeHint").hidden = exhausted;
+    updateAnalyzeBtn();
+    refreshSupport();
+  }
+
+  async function loadQuota(code) {
+    const resp = await fetch("/api/quota", { headers: accessHeaders(code) });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const err = new Error(errorMessage(data, resp.status));
+      err.code = data.detail?.code;
+      throw err;
+    }
+    setQuota(data);
+    return data;
+  }
+
+  // ---------- okno "Mam kod" ----------
+  function openCodeDialog() {
+    const dlg = $("#codeDialog");
+    const saved = localStorage.getItem(CODE_KEY);
+    $("#codeInput").value = "";
+    $("#codeError").hidden = true;
+    $("#codeRemove").hidden = !saved;
+    $("#codeDialogInfo").textContent = saved
+      ? (state.quota?.plan === "creator" ? "Na tym urządzeniu działa tryb twórcy. Możesz wpisać inny kod." : "Na tym urządzeniu zapisany jest kod wsparcia. Możesz wpisać nowy.")
+      : `Kod wsparcia (${state.cfg.supporter_daily_limit} ogłoszeń dziennie) dostaniesz po postawieniu kawy twórcy aplikacji.`;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    setTimeout(() => $("#codeInput").focus(), 50);
+  }
+  function closeCodeDialog() {
+    const dlg = $("#codeDialog");
+    if (dlg.close) dlg.close(); else dlg.removeAttribute("open");
+  }
+  async function saveCode(e) {
+    e.preventDefault();
+    const code = $("#codeInput").value.trim();
+    if (!code) { $("#codeError").textContent = "Wpisz kod."; $("#codeError").hidden = false; return; }
+    $("#codeSave").disabled = true;
+    try {
+      const q = await loadQuota(code);
+      localStorage.setItem(CODE_KEY, code);
+      closeCodeDialog();
+      toast(q.plan === "creator" ? "Tryb twórcy włączony – bez limitu" : `Kod aktywny: ${q.limit} ogłoszeń dziennie do ${fmtDay(q.expires)}`);
+    } catch (err) {
+      $("#codeError").textContent = err.message;
+      $("#codeError").hidden = false;
+    } finally {
+      $("#codeSave").disabled = false;
+    }
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-support]")) {
@@ -433,6 +562,10 @@
     try {
       const cfg = await (await fetch("/api/config")).json();
       state.maxImages = cfg.max_images || 4;
+      Object.assign(state.cfg, cfg);
+      if (cfg.support_url) document.querySelectorAll("[data-support]").forEach((a) => (a.href = cfg.support_url));
+      if (!cfg.codes_enabled) document.querySelectorAll("[data-open-code]").forEach((b) => (b.hidden = true));
+      refreshSupport();
       const badge = $("#providerBadge");
       badge.hidden = false;
       if (cfg.provider === "demo") { badge.textContent = "tryb demo"; badge.classList.add("demo"); }
@@ -440,11 +573,29 @@
     } catch {}
   }
 
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-open-code]")) openCodeDialog(); });
+  $("#codeForm").addEventListener("submit", saveCode);
+  $("#codeCancel").onclick = closeCodeDialog;
+  $("#codeRemove").onclick = () => {
+    localStorage.removeItem(CODE_KEY);
+    closeCodeDialog();
+    loadQuota().catch(() => {});
+    toast("Kod usunięty z tego urządzenia");
+  };
+
   initSettings();
   bind();
   refreshSupport();
   renderPhotos();
   loadConfig();
+  loadQuota().catch((err) => {
+    // zapisany kod wygasł lub jest nieprawidłowy → wracamy do planu darmowego
+    if (err.code === "invalid_code" || err.code === "expired_code") {
+      localStorage.removeItem(CODE_KEY);
+      toast(err.message, true);
+      loadQuota().catch(() => {});
+    }
+  });
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

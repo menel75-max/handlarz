@@ -116,3 +116,4 @@ class AnalyzeResponse(BaseModel):
     condition: Condition
     provider: str
     elapsed_ms: int
+    quota: dict | None = None

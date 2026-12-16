@@ -16,3 +16,15 @@ services:
         sync: false
       - key: SERPAPI_KEY
         sync: false
+      # Hasło twórcy: panel /admin + tryb bez limitu (wpisz w aplikacji w "Mam kod")
+      - key: ADMIN_KEY
+        sync: false
+      # Sekret do podpisywania kodów wsparcia – Render wygeneruje go sam
+      - key: CODE_SECRET
+        generateValue: true
+      - key: FREE_DAILY_LIMIT
+        value: "5"
+      - key: SUPPORTER_DAILY_LIMIT
+        value: "20"
+      - key: SUPPORTER_CODE_DAYS
+        value: "30"

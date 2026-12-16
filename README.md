@@ -18,6 +18,10 @@ Otwórz `http://localhost:8000`. Bez kluczy API aplikacja działa w **trybie dem
 
 > **Telefon:** aparat i instalacja PWA wymagają **HTTPS**. Najprościej przez tunel, np. `cloudflared tunnel --url http://localhost:8000` albo `ngrok http 8000`. Potem otwierasz link na telefonie i wybierasz „Dodaj do ekranu głównego”.
 
+## Limity i wsparcie
+
+5 darmowych ogłoszeń dziennie na urządzenie. Po postawieniu kawy na [buycoffee.to/menel-records](https://buycoffee.to/menel-records) wspierający dostaje kod na 20 ogłoszeń dziennie przez 30 dni. Kody generuje twórca w panelu `/admin`, a jego hasło (`ADMIN_KEY`) wpisane w „Mam kod” wyłącza limit. Szczegóły są w [DEPLOY.md](DEPLOY.md#limity-kody-wsparcia-i-tryb-twórcy).
+
 ## Wdrożenie
 
 Docker, Render, Railway, Fly.io, Cloud Run i własny VPS opisuje **[DEPLOY.md](DEPLOY.md)**.
@@ -58,6 +62,7 @@ Na całość składa się **jedno** wywołanie modelu i dwa zapytania wyszukiwan
 app/
   main.py      API (FastAPI), normalizacja zdjęć, serwowanie PWA
   ai.py        prompt + dostawcy: Gemini, OpenAI, Demo
+  limits.py    dzienne limity, kody wsparcia (HMAC), liczniki w pamięci / Redis
   pricing.py   SerpApi, parsowanie cen (zł/€/£/$), statystyka, cena rekomendowana
   models.py    modele danych, rynki, style platform
   config.py    konfiguracja z .env

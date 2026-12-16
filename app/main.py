@@ -7,13 +7,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from datetime import timedelta
+
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .ai import AIError, ImageInput, build_prompt, make_provider
 from .config import get_settings
+from .limits import LimitError, Limits, generate_code, make_store
 from .models import CONDITION_LABELS, MARKETS, AnalyzeResponse, Condition, Market, Platform
 from .pricing import analyze_prices
 
@@ -23,12 +27,24 @@ MAX_SIDE = 1600
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings = get_settings()
     app.state.http = httpx.AsyncClient()
+    app.state.limits = Limits(settings, make_store(settings))
     yield
+    await app.state.limits.store.close()
     await app.state.http.aclose()
 
 
-app = FastAPI(title="Handlarz", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Handlarz", version="0.2.0", lifespan=lifespan)
+
+
+@app.exception_handler(LimitError)
+async def limit_error_handler(request: Request, exc: LimitError):
+    return JSONResponse(status_code=exc.status, content={"detail": exc.as_detail()})
+
+
+def limits() -> Limits:
+    return app.state.limits
 
 
 def normalize_image(raw: bytes) -> ImageInput:
@@ -60,11 +76,24 @@ async def config():
         "max_images": s.max_images,
         "markets": {k: v["currency"] for k, v in MARKETS.items()},
         "conditions": CONDITION_LABELS,
+        "support_url": s.support_url,
+        "free_daily_limit": s.free_daily_limit,
+        "supporter_daily_limit": s.supporter_daily_limit,
+        "supporter_code_days": s.supporter_code_days,
+        "codes_enabled": bool(s.code_secret),
     }
+
+
+@app.get("/api/quota")
+async def quota(request: Request):
+    """Stan dziennego limitu dla urządzenia / kodu (nagłówki X-Device-Id, X-Access-Code)."""
+    plan = await limits().resolve(request)
+    return (await limits().quota(plan)).model_dump()
 
 
 @app.post("/api/analyze", response_model=AnalyzeResponse)
 async def analyze(
+    request: Request,
     images: list[UploadFile] = File(..., description="1–N zdjęć tego samego przedmiotu"),
     platform: Platform = Form("vinted"),
     market: Market = Form("PL"),
@@ -89,19 +118,26 @@ async def analyze(
     if not prepared:
         raise HTTPException(400, "Przesłane pliki są puste.")
 
+    plan = await limits().resolve(request)
+    quota_state = await limits().reserve(plan)  # 429, gdy limit wyczerpany
+
     client: httpx.AsyncClient = app.state.http
     try:
         provider = make_provider(settings, client)
         result = await provider.analyze(prepared, build_prompt(platform, market, condition, notes))
+        pricing = await analyze_prices(
+            client, settings.serpapi_key, result.identification.search_query,
+            market, condition, result.estimate,
+        )
     except AIError as exc:
+        await limits().release(plan)  # nieudana analiza nie zużywa limitu
         raise HTTPException(502, str(exc)) from exc
     except httpx.HTTPError as exc:
+        await limits().release(plan)
         raise HTTPException(504, f"Błąd połączenia z silnikiem AI: {exc}") from exc
-
-    pricing = await analyze_prices(
-        client, settings.serpapi_key, result.identification.search_query,
-        market, condition, result.estimate,
-    )
+    except Exception:
+        await limits().release(plan)
+        raise
     return AnalyzeResponse(
         identification=result.identification,
         listing=result.listing,
@@ -111,7 +147,49 @@ async def analyze(
         condition=condition,
         provider=provider.name,
         elapsed_ms=int((time.perf_counter() - started) * 1000),
+        quota=quota_state.model_dump(),
     )
+
+
+# --- panel twórcy ---
+class CodeRequest(BaseModel):
+    days: int = Field(30, ge=1, le=366)
+    count: int = Field(1, ge=1, le=20)
+
+
+async def require_admin(request: Request, x_admin_key: str | None) -> None:
+    lim = limits()
+    ip = lim.client_ip(request)
+    await lim._check_failures(ip)
+    if not lim.s.admin_key:
+        raise HTTPException(503, "Panel wyłączony: ustaw zmienną ADMIN_KEY na serwerze.")
+    if not lim.is_admin(x_admin_key):
+        await lim.register_failure(ip)
+        raise HTTPException(401, "Nieprawidłowe hasło administratora.")
+
+
+@app.get("/api/admin/stats")
+async def admin_stats(request: Request, x_admin_key: str | None = Header(None)):
+    await require_admin(request, x_admin_key)
+    s = limits().s
+    return {
+        "days": await limits().stats(),
+        "storage": "redis" if s.redis_url else "memory",
+        "limits": {"free": s.free_daily_limit, "supporter": s.supporter_daily_limit,
+                   "supporter_code_days": s.supporter_code_days},
+    }
+
+
+@app.post("/api/admin/codes")
+async def admin_codes(body: CodeRequest, request: Request, x_admin_key: str | None = Header(None)):
+    await require_admin(request, x_admin_key)
+    lim = limits()
+    expires = lim._now().date() + timedelta(days=body.days)
+    return {
+        "expires": expires.isoformat(),
+        "daily_limit": lim.s.supporter_daily_limit,
+        "codes": [generate_code(lim.s.code_secret, expires) for _ in range(body.count)],
+    }
 
 
 # --- PWA: service worker i manifest muszą być w katalogu głównym (zakres "/") ---
@@ -119,6 +197,11 @@ async def analyze(
 async def service_worker():
     return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript",
                         headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+
+
+@app.get("/admin", include_in_schema=False)
+async def admin_page():
+    return FileResponse(STATIC_DIR / "admin.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)

@@ -78,9 +78,33 @@
         </details>
       </div>
 
+      <div class="limit-card" id="limitCard" hidden>
+        <img class="support-logo" src="/support/menel-records.webp" alt="Logo Menel Records" width="56" height="56">
+        <div class="limit-copy">
+          <strong id="limitTitle">Dzisiejszy limit wykorzystany</strong>
+          <span id="limitText"></span>
+        </div>
+        <ol class="limit-steps" id="limitSteps">
+          <li>Postaw kawę na Buy Coffee.</li>
+          <li>W wiadomości do wpłaty wpisz swój e-mail lub nick z Messengera.</li>
+          <li>Dostaniesz kod – wpisz go przez <b>Mam kod</b>.</li>
+        </ol>
+        <div class="limit-actions">
+          <a class="coffee-btn" id="limitCoffee" href="https://buycoffee.to/menel-records" target="_blank" rel="noopener" data-support="limit">
+            <img src="/support/coffee.webp" alt="" width="32" height="32">Postaw kawę
+          </a>
+          <button type="button" class="btn btn-ghost" data-open-code>Mam kod</button>
+        </div>
+        <p class="hint small" id="limitReset"></p>
+      </div>
+
       <button id="analyzeBtn" class="btn btn-accent btn-xl btn-block" disabled>
         Przygotuj ogłoszenie
       </button>
+      <p class="quota-line" id="quotaLine" hidden>
+        <span id="quotaText"></span>
+        <button type="button" class="link-btn" data-open-code id="quotaCodeBtn">Mam kod</button>
+      </p>
       <p class="hint" id="analyzeHint">Dodaj 1–4 zdjęcia: całość, metka, detale, ewentualne wady.</p>
 
       <footer class="made-by">
@@ -197,6 +221,21 @@
       <button class="btn btn-ghost btn-sm" id="historyClear" hidden>Wyczyść historię</button>
     </section>
   </main>
+
+  <dialog class="code-dialog" id="codeDialog" aria-labelledby="codeDialogTitle">
+    <form method="dialog" id="codeForm">
+      <h2 id="codeDialogTitle">Masz kod?</h2>
+      <p class="hint small" id="codeDialogInfo">Kod wsparcia dostaniesz po postawieniu kawy twórcy aplikacji.</p>
+      <input id="codeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+             placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Kod">
+      <p class="code-error" id="codeError" role="alert" hidden></p>
+      <div class="code-dialog-actions">
+        <button type="submit" class="btn btn-primary" value="save" id="codeSave">Aktywuj</button>
+        <button type="button" class="btn btn-ghost" id="codeCancel">Anuluj</button>
+      </div>
+      <button type="button" class="link-btn danger" id="codeRemove" hidden>Usuń zapisany kod z tego urządzenia</button>
+    </form>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/app.js" defer></script>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Handlarz – panel twórcy</title>
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .admin-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+    .admin-grid input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .codes { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+    .code-item { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+    .code-value { font: 700 20px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; }
+    .code-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stats { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .stats th, .stats td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+    .stats th:first-child, .stats td:first-child { text-align: left; }
+    .stats th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    .note { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+    .warn { color: var(--warn); }
+    h2 { margin: 0 0 4px; font-size: 18px; }
+    .steps-list { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="/icons/icon.svg" alt="" width="32" height="32"><span>Panel twórcy</span></div>
+    <div class="topbar-actions">
+      <a class="btn btn-ghost btn-sm" href="/">Aplikacja</a>
+      <button class="btn btn-ghost btn-sm" id="logout" hidden>Wyloguj</button>
+    </div>
+  </header>
+  <main>
+    <section class="view" id="loginView">
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <h2>Zaloguj się</h2>
+        <p class="note">Wpisz hasło administratora (zmienna <code>ADMIN_KEY</code> w Renderze).</p>
+        <input id="key" type="password" autocomplete="current-password" placeholder="Hasło administratora"
+               style="font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">
+        <button class="btn btn-primary" id="login">Zaloguj</button>
+        <p class="note warn" id="loginError" hidden></p>
+      </div>
+    </section>
+
+    <section class="view" id="panelView" hidden>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <h2>Nowy kod wsparcia</h2>
+        <p class="note" id="codeInfo"></p>
+        <div class="admin-grid">
+          <label>Ważny (dni)<input id="days" type="number" min="1" max="366" value="30"></label>
+          <label>Ile kodów<input id="count" type="number" min="1" max="20" value="1"></label>
+        </div>
+        <button class="btn btn-accent" id="generate">Wygeneruj kod</button>
+        <ul class="codes" id="codes"></ul>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:8px">
+        <h2>Jak wysłać kod wspierającemu</h2>
+        <ol class="steps-list">
+          <li>Dostajesz powiadomienie z buycoffee.to o nowej kawie (z wiadomością od wspierającego).</li>
+          <li>Wygeneruj tu kod i kliknij <b>Kopiuj wiadomość</b>.</li>
+          <li>Wyślij ją na e-mail lub Messengera podanego w wiadomości do wpłaty.</li>
+        </ol>
+        <p class="note">Każdy kod jest inny – jeśli ktoś go roześle, limit 20 ogłoszeń dziennie dzielą wszyscy jego użytkownicy.
+          Kod można unieważnić, dopisując go do zmiennej <code>REVOKED_CODES</code> w Renderze.</p>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:8px">
+        <h2>Twój tryb bez limitu</h2>
+        <p class="note">W aplikacji kliknij <b>Mam kod</b> i wpisz swoje hasło administratora. Telefon zapamięta je i będziesz generować ogłoszenia bez limitu.</p>
+        <button class="btn btn-ghost" id="enableCreator">Włącz tryb twórcy w tej przeglądarce</button>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2>Ogłoszenia z ostatnich 7 dni</h2>
+        <table class="stats"><thead><tr><th>Dzień</th><th>Darmowe</th><th>Z kodem</th><th>Twórca</th></tr></thead><tbody id="stats"></tbody></table>
+        <p class="note" id="storageNote"></p>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const KEY = "handlarz.admin";
+    let key = sessionStorage.getItem(KEY) || "";
+    let limits = { supporter: 20 };
+
+    function toast(msg, err) {
+      const t = $("#toast"); t.textContent = msg; t.classList.toggle("error", !!err); t.classList.add("show");
+      clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), err ? 4000 : 1500);
+    }
+    async function copy(text, btn) {
+      try { await navigator.clipboard.writeText(text); } catch {
+        const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); ta.remove();
+      }
+      const o = btn.textContent; btn.textContent = "Skopiowano ✓"; btn.classList.add("copied");
+      setTimeout(() => { btn.textContent = o; btn.classList.remove("copied"); }, 1300);
+    }
+    async function api(path, opts = {}) {
+      const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-Admin-Key": key, ...(opts.headers || {}) } });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : data.detail?.message || `Błąd ${r.status}`);
+      return data;
+    }
+    const fmtDate = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+
+    async function loadStats() {
+      const s = await api("/api/admin/stats");
+      limits = s.limits;
+      $("#codeInfo").textContent = `Kod daje ${s.limits.supporter} ogłoszeń dziennie (bez kodu: ${s.limits.free}).`;
+      $("#days").value = s.limits.supporter_code_days;
+      $("#stats").innerHTML = s.days.map((d) =>
+        `<tr><td>${new Date(d.day + "T12:00:00").toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "numeric" })}</td><td>${d.free}</td><td>${d.supporter}</td><td>${d.creator}</td></tr>`).join("");
+      $("#storageNote").textContent = s.storage === "redis"
+        ? "Liczniki zapisywane w bazie Key Value – przetrwają restart."
+        : "Uwaga: liczniki są w pamięci serwera i zerują się przy jego restarcie lub uśpieniu. Podłącz Key Value (REDIS_URL), aby były trwałe.";
+      $("#storageNote").classList.toggle("warn", s.storage !== "redis");
+    }
+
+    async function login() {
+      try {
+        await loadStats();
+        sessionStorage.setItem(KEY, key);
+        $("#loginView").hidden = true; $("#panelView").hidden = false; $("#logout").hidden = false;
+      } catch (e) {
+        sessionStorage.removeItem(KEY);
+        $("#loginError").textContent = e.message; $("#loginError").hidden = false;
+      }
+    }
+
+    $("#login").onclick = () => { key = $("#key").value.trim(); login(); };
+    $("#key").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#login").click(); });
+    $("#logout").onclick = () => { sessionStorage.removeItem(KEY); location.reload(); };
+    $("#enableCreator").onclick = () => {
+      localStorage.setItem("handlarz.code", key);
+      toast("Tryb twórcy włączony w tej przeglądarce");
+    };
+
+    $("#generate").onclick = async () => {
+      try {
+        const res = await api("/api/admin/codes", { method: "POST",
+          body: JSON.stringify({ days: Number($("#days").value), count: Number($("#count").value) }) });
+        const until = fmtDate(res.expires);
+        const ul = $("#codes"); ul.innerHTML = "";
+        res.codes.forEach((code) => {
+          const msg = `Dzięki za kawę! ☕\n\nTwój kod do Handlarza: ${code}\n` +
+            `Daje ${res.daily_limit} ogłoszeń dziennie, ważny do ${until}.\n\n` +
+            `Jak użyć: otwórz ${location.origin}, kliknij „Mam kod” i wklej kod.`;
+          const li = document.createElement("li"); li.className = "code-item";
+          li.innerHTML = `<div class="code-value"></div><div class="note">ważny do ${until}</div>
+            <div class="code-actions"><button class="copy-btn" data-k="code">Kopiuj kod</button>
+            <button class="copy-btn" data-k="msg">Kopiuj wiadomość</button></div>`;
+          li.querySelector(".code-value").textContent = code;
+          li.querySelector('[data-k="code"]').onclick = (e) => copy(code, e.target);
+          li.querySelector('[data-k="msg"]').onclick = (e) => copy(msg, e.target);
+          ul.appendChild(li);
+        });
+      } catch (e) { toast(e.message, true); }
+    };
+
+    if (key) login();
+  })();
+  </script>
+</body>
+</html>
